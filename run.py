@@ -3,14 +3,18 @@ Application entry point.
 
 Features:
     0: Original example analysis
-    1: Reserved for the first project analysis
+    1: Label resolution analysis
     2: Contributor activity analysis
     3: Discussion trends analysis
 
-Contributor activity generates CSV and PNG reports by default.
+Contributor activity generates CSV, PNG and interactive HTML reports by default
+and opens the HTML report in the default browser (disable with --no-open).
 """
 
 import argparse
+import os
+from pathlib import Path
+import webbrowser
 
 import config
 
@@ -27,7 +31,7 @@ def parse_args(argv=None):
         type=int,
         choices=(0, 1, 2, 3),
         required=True,
-        help="0: example; 1: reserved; 2: contributors; 3: discussion trends",
+        help="0: example; 1: label resolution; 2: contributors; 3: discussion trends",
     )
 
     ap.add_argument(
@@ -131,7 +135,44 @@ def parse_args(argv=None):
         help="Disable PNG export",
     )
 
+    html_options = ap.add_mutually_exclusive_group()
+    html_options.add_argument(
+        "--html",
+        dest="html_path",
+        default="contributor_activity.html",
+        metavar="FILENAME",
+        help="Interactive (Recharts) HTML filename or absolute destination",
+    )
+    html_options.add_argument(
+        "--no-html",
+        dest="html_path",
+        action="store_const",
+        const=None,
+        help="Disable HTML export",
+    )
+    ap.add_argument(
+        "--no-open",
+        dest="open_report",
+        action="store_false",
+        help="Do not open the HTML report in a browser (also skipped when CI is set)",
+    )
+
     return ap.parse_args(argv)
+
+
+def open_html_report(written, enabled=True):
+    """Open the first written HTML report in the default browser; return its URI or None."""
+    if not enabled or os.environ.get("CI"):
+        return None
+    for path in written:
+        if Path(path).suffix.lower() == ".html":
+            uri = Path(path).resolve().as_uri()
+            if webbrowser.open(uri):
+                print(f"Opened: {uri}")
+            else:
+                print(f"Open in a browser: {uri}")
+            return uri
+    return None
 
 
 def run_contributor_analysis(args):
@@ -166,10 +207,13 @@ def run_contributor_analysis(args):
         **settings,
     )
 
-    return analysis.run(
+    report = analysis.run(
         csv_path=args.csv_path,
         png_path=args.png_path,
+        html_path=args.html_path,
     )
+    open_html_report(analysis.written, enabled=args.open_report)
+    return report
 
 
 def main(argv=None):
@@ -188,10 +232,9 @@ def main(argv=None):
             ExampleAnalysis().run()
 
         elif args.feature == 1:
-            raise ValueError(
-                "Feature 1 is not implemented. "
-                "Connect its analysis module before using it."
-            )
+            from label_resolution_analysis import LabelResolutionAnalysis
+
+            LabelResolutionAnalysis().run()
 
         elif args.feature == 2:
             run_contributor_analysis(args)
